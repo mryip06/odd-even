@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>單數定雙數？好朋友配對大冒險</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入可愛圓體中文字型 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    body {
+      font-family: 'Noto Sans TC', 'PingFang HK', 'Microsoft JhengHei', sans-serif;
+      background: linear-gradient(135deg, #fff6e5 0%, #e6f7ff 50%, #fce8f6 100%);
+      min-height: 100vh;
+      overflow-x: hidden;
+      touch-action: manipulation;
+    }
+
+    /* 可愛立體按鈕效果 */
+    .btn-3d {
+      transition: transform 0.1s ease, box-shadow 0.1s ease;
+    }
+    .btn-3d:active {
+      transform: translateY(5px);
+    }
+
+    /* 物品拖曳樣式 */
+    .draggable-item {
+      cursor: grab;
+      touch-action: none;
+      transition: transform 0.15s ease, filter 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 10;
+    }
+    .draggable-item:hover {
+      transform: scale(1.12);
+    }
+    .draggable-item.dragging {
+      cursor: grabbing;
+      position: fixed !important;
+      z-index: 9999 !important;
+      transform: scale(1.28) rotate(-6deg);
+      filter: drop-shadow(0 12px 16px rgba(0,0,0,0.22));
+      pointer-events: none;
+    }
+
+    /* 動畫效果 */
+    @keyframes popIn {
+      0% { transform: scale(0.3); opacity: 0; }
+      70% { transform: scale(1.12); }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop {
+      animation: popIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    @keyframes gentleBounce {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-6px); }
+    }
+    .animate-gentle-bounce {
+      animation: gentleBounce 2s infinite ease-in-out;
+    }
+
+    @keyframes lonelyShake {
+      0%, 100% { transform: rotate(0deg) scale(1); }
+      20% { transform: rotate(-10deg) scale(1.08); }
+      40% { transform: rotate(10deg) scale(1.08); }
+      60% { transform: rotate(-8deg) scale(1.04); }
+      80% { transform: rotate(8deg) scale(1.04); }
+    }
+    .animate-lonely {
+      animation: lonelyShake 1.4s infinite ease-in-out;
+    }
+
+    @keyframes wrongShake {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-10px); }
+      40%, 80% { transform: translateX(10px); }
+    }
+    .animate-wrong {
+      animation: wrongShake 0.45s ease-in-out;
+    }
+
+    /* 配對框高亮 */
+    .pair-box.paired {
+      background-color: #dcfce7 !important;
+      border-color: #22c55e !important;
+      box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.25);
+    }
+    .pair-box.lonely {
+      background-color: #ffedd5 !important;
+      border-color: #f97316 !important;
+      box-shadow: 0 0 0 4px rgba(249, 115, 22, 0.25);
+    }
+    .pair-box.drop-hover {
+      background-color: #e0f2fe !important;
+      border-color: #0ea5e9 !important;
+      transform: scale(1.04);
+    }
+
+    /* 慶祝紙碎 */
+    #confetti-canvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 9998;
+    }
+
+    /* 自訂滾動條（如果需要） */
+    .custom-scroll::-webkit-scrollbar {
+      height: 6px;
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="flex flex-col items-center justify-between p-2 sm:p-4 text-slate-800">
+
+  <!-- 慶祝紙碎畫布 -->
+  <canvas id="confetti-canvas"></canvas>
+
+  <!-- 頂部狀態列 -->
+  <header class="w-full max-w-5xl bg-white/90 backdrop-blur rounded-3xl shadow-md border-4 border-sky-200 px-3 sm:px-5 py-2 sm:py-3 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-2 sm:gap-3">
+      <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-br from-amber-300 to-orange-400 flex items-center justify-center text-2xl sm:text-3xl shadow">
+        🎈
+      </div>
+      <div>
+        <h1 class="text-lg sm:text-2xl font-black text-sky-700 leading-tight">單數定雙數？</h1>
+        <p class="text-xs sm:text-sm font-bold text-slate-500">拖去搵好朋友，一對一對排好！</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 sm:gap-3">
+      <!-- 星星計分 -->
+      <div class="bg-amber-100 border-2 border-amber-300 rounded-2xl px-3 py-1 flex items-center gap-1.5 shadow-inner">
+        <span class="text-xl sm:text-2xl">⭐</span>
+        <span id="score-display" class="text-xl sm:text-2xl font-black text-amber-700">0</span>
+      </div>
+
+      <!-- 難度切換 -->
+      <div class="bg-slate-100 p-1 rounded-2xl flex items-center border-2 border-slate-200">
+        <button id="mode-easy" onclick="setMode(10)" class="px-2.5 sm:px-3 py-1 rounded-xl text-sm sm:text-base font-black bg-sky-500 text-white shadow transition">
+          1-10 簡單
+        </button>
+        <button id="mode-hard" onclick="setMode(20)" class="px-2.5 sm:px-3 py-1 rounded-xl text-sm sm:text-base font-black text-slate-600 hover:bg-white transition">
+          1-20 挑戰
+        </button>
+      </div>
+
+      <!-- 教學按鈕 -->
+      <button onclick="toggleModal(true)" class="bg-purple-100 hover:bg-purple-200 border-2 border-purple-300 text-purple-800 rounded-2xl px-3 py-1.5 text-sm sm:text-base font-black flex items-center gap-1 transition active:scale-95">
+        <span>💡</span><span class="hidden sm:inline">教學時間</span>
+      </button>
+
+      <!-- 音效開關 -->
+      <button id="sound-btn" onclick="toggleSound()" class="bg-emerald-100 hover:bg-emerald-200 border-2 border-emerald-300 text-emerald-800 rounded-2xl w-10 h-10 flex items-center justify-center text-xl transition active:scale-95" title="開關音效">
+        🔊
+      </button>
+    </div>
+  </header>
+
+  <!-- 主要遊戲區 -->
+  <main class="w-full max-w-5xl flex-1 flex flex-col gap-3 my-2 sm:my-3">
+
+    <!-- 題目提示與待拖曳托盤 -->
+    <section class="bg-white/95 rounded-3xl shadow-md border-4 border-amber-200 p-3 sm:p-4 flex flex-col gap-2">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-3">
+          <div id="number-badge" class="w-16 h-16 sm:w-20 sm:h-20 rounded-3xl bg-gradient-to-br from-pink-400 to-rose-500 text-white flex items-center justify-center text-4xl sm:text-5xl font-black shadow-lg border-4 border-white animate-gentle-bounce">
+            5
+          </div>
+          <div>
+            <p class="text-lg sm:text-2xl font-black text-slate-800">
+              這裏有 <span id="question-count" class="text-rose-500 text-2xl sm:text-3xl">5</span> 個 <span id="question-item-name" class="text-amber-600">蘋果</span>
+            </p>
+            <p class="text-sm sm:text-base font-bold text-slate-500">
+              試下拖去下面「好朋友配對區」啦！
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button onclick="autoPair()" class="btn-3d bg-amber-400 hover:bg-amber-300 text-amber-950 font-black text-base sm:text-lg px-4 py-2 rounded-2xl border-b-4 border-amber-600 flex items-center gap-1.5 shadow">
+            <span>✨</span> 自動幫我排隊
+          </button>
+          <button onclick="resetCurrentItems()" class="btn-3d bg-slate-200 hover:bg-slate-300 text-slate-700 font-black text-base sm:text-lg px-3 py-2 rounded-2xl border-b-4 border-slate-400 shadow" title="放返上托盤">
+            🔄 重排
+          </button>
+        </div>
+      </div>
+
+      <!-- 托盤區 (Source Tray) -->
+      <div id="source-tray" class="min-h-[82px] sm:min-h-[96px] bg-amber-50/90 border-4 border-dashed border-amber-300 rounded-2xl p-2 sm:p-3 flex flex-wrap items-center justify-center gap-2 sm:gap-3 transition-colors">
+        <!-- 動態生成可拖曳物品 -->
+      </div>
+    </section>
+
+    <!-- 好朋友配對區 (Pair Boxes) -->
+    <section class="bg-white/95 rounded-3xl shadow-md border-4 border-emerald-200 p-3 sm:p-4 flex-1 flex flex-col">
+      <div class="flex items-center justify-between mb-2">
+        <h2 class="text-lg sm:text-xl font-black text-emerald-700 flex items-center gap-2">
+          <span>🤝</span> 好朋友配對區
+          <span class="text-sm font-bold text-slate-500 hidden sm:inline">（每兩個住一間屋企）</span>
+        </h2>
+        <span id="pair-status-text" class="text-sm sm:text-base font-black text-sky-600 bg-sky-50 px-3 py-1 rounded-full border border-sky-200">
+          未排完，繼續拖啦！
+        </span>
+      </div>
+
+      <div id="pair-container" class="flex-1 flex flex-wrap items-center justify-center gap-2 sm:gap-3 p-1 custom-scroll overflow-y-auto">
+        <!-- 動態生成配對盒 -->
+      </div>
+    </section>
+
+    <!-- 回答回饋橫幅 -->
+    <div id="feedback-banner" class="hidden rounded-3xl p-3 sm:p-4 text-center font-black text-xl sm:text-2xl border-4 shadow-lg animate-pop">
+      <!-- 動態填入回饋文字 -->
+    </div>
+
+    <!-- 底部超大回答按鈕 -->
+    <section id="answer-section" class="grid grid-cols-2 gap-3 sm:gap-6">
+      <button id="btn-even" onclick="checkAnswer('even')" class="btn-3d bg-gradient-to-b from-sky-400 to-blue-500 hover:from-sky-300 hover:to-blue-400 text-white rounded-3xl p-3 sm:p-5 border-b-8 border-blue-700 shadow-xl flex flex-col items-center justify-center gap-1">
+        <span class="text-3xl sm:text-5xl font-black tracking-widest">雙數</span>
+        <span class="text-xs sm:text-base font-bold bg-white/25 px-3 py-0.5 rounded-full">
+          2個一對，全部有朋友 😊
+        </span>
+      </button>
+
+      <button id="btn-odd" onclick="checkAnswer('odd')" class="btn-3d bg-gradient-to-b from-orange-400 to-pink-500 hover:from-orange-300 hover:to-pink-400 text-white rounded-3xl p-3 sm:p-5 border-b-8 border-rose-700 shadow-xl flex flex-col items-center justify-center gap-1">
+        <span class="text-3xl sm:text-5xl font-black tracking-widest">單數</span>
+        <span class="text-xs sm:text-base font-bold bg-white/25 px-3 py-0.5 rounded-full">
+          多咗一個好孤單 🥺
+        </span>
+      </button>
+    </section>
+
+    <!-- 下一題按鈕 (答啱後顯示) -->
+    <div id="next-section" class="hidden flex justify-center">
+      <button onclick="nextRound()" class="btn-3d w-full max-w-md bg-gradient-to-r from-emerald-400 to-green-500 hover:from-emerald-300 hover:to-green-400 text-white text-3xl sm:text-4xl font-black py-4 rounded-3xl border-b-8 border-green-700 shadow-xl animate-gentle-bounce">
+        下一題 ➡️
+      </button>
+    </div>
+
+  </main>
+
+  <!-- 教學時間彈出視窗 -->
+  <div id="tutorial-modal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[10000] flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full border-4 border-purple-300 shadow-2xl p-5 sm:p-6 animate-pop">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-2xl sm:text-3xl font-black text-purple-700 flex items-center gap-2">
+          <span>💡</span> 教學時間
+        </h3>
+        <button onclick="toggleModal(false)" class="bg-slate-100 hover:bg-slate-200 rounded-full w-10 h-10 text-xl font-black text-slate-600">
+          ✖
+        </button>
+      </div>
+
+      <div class="space-y-4 text-lg sm:text-xl font-bold text-slate-700">
+        <div class="bg-sky-50 border-2 border-sky-200 rounded-2xl p-4 flex items-center gap-4">
+          <div class="text-4xl bg-white p-2 rounded-xl shadow">🍎🍎</div>
+          <div>
+            <p class="text-sky-700 font-black text-2xl">雙數</p>
+            <p>兩個兩個排隊，<strong>全部都有好朋友</strong>，冇剩低！</p>
+          </div>
+        </div>
+
+        <div class="bg-orange-50 border-2 border-orange-200 rounded-2xl p-4 flex items-center gap-4">
+          <div class="text-4xl bg-white p-2 rounded-xl shadow">🍎🍎 🍎</div>
+          <div>
+            <p class="text-orange-600 font-black text-2xl">單數</p>
+            <p>兩個兩個排隊，最後<strong>多咗一個</strong>好孤單！</p>
+          </div>
+        </div>
+      </div>
+
+      <button onclick="toggleModal(false)" class="mt-6 w-full btn-3d bg-purple-500 hover:bg-purple-400 text-white text-2xl font-black py-3 rounded-2xl border-b-4 border-purple-700">
+        我明白啦！開始玩 🎮
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // ====== 遊戲設定與資料 ======
+    const ITEM_TYPES = [
+      { emoji: '🍎', name: '蘋果' },
+      { emoji: '🍌', name: '香蕉' },
+      { emoji: '🚗', name: '玩具車' },
+      { emoji: '🍓', name: '士多啤梨' },
+      { emoji: '🧸', name: '熊仔' },
+      { emoji: '🍩', name: '冬甩' },
+      { emoji: '⭐', name: '星星' }
+    ];
+
+    let maxNumber = 10;          // 預設 1-10
+    let currentNumber = 5;       // 當前數字
+    let currentItem = ITEM_TYPES[0];
+    let score = 0;               // 星星分數
+    let soundEnabled = true;     // 音效開關
+    let roundSolved = false;     // 本題是否已答啱
+    let lastNumber = 0;          // 避免連續重複同一個數字
+
+    // ====== Web Audio API 音效產生器 (無需外部檔案) ======
+    let audioCtx = null;
+    function getAudioCtx() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) audioCtx = new AudioContext();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      return audioCtx;
+    }
+
+    function playTone(freq, type, duration, startTime = 0, vol = 0.15) {
+      if (!soundEnabled) return;
+      try {
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, ctx.currentTime + startTime);
+        gain.gain.setValueAtTime(vol, ctx.currentTime + startTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + startTime + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + startTime);
+        osc.stop(ctx.currentTime + startTime + duration);
+      } catch (e) {
+        // 忽略瀏覽器音效限制錯誤
+      }
+    }
+
+    const sfx = {
+      pickup: () => playTone(520, 'sine', 0.08, 0, 0.12),
+      drop: () => playTone(380, 'triangle', 0.1, 0, 0.15),
+      pair: () => {
+        playTone(587.33, 'sine', 0.12, 0, 0.15);
+        playTone(880, 'sine', 0.18, 0.08, 0.18);
+      },
+      correct: () => {
+        playTone(523.25, 'triangle', 0.12, 0, 0.2);
+        playTone(659.25, 'triangle', 0.12, 0.1, 0.2);
+        playTone(783.99, 'triangle', 0.15, 0.2, 0.2);
+        playTone(1046.5, 'sine', 0.35, 0.3, 0.25);
+      },
+      wrong: () => {
+        playTone(260, 'sawtooth', 0.15, 0, 0.12);
+        playTone(210, 'sawtooth', 0.22, 0.12, 0.12);
+      }
+    };
+
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      const btn = document.getElementById('sound-btn');
+      btn.textContent = soundEnabled ? '🔊' : '🔇';
+      btn.classList.toggle('bg-emerald-100', soundEnabled);
+      btn.classList.toggle('border-emerald-300', soundEnabled);
+      btn.classList.toggle('bg-slate-200', !soundEnabled);
+      btn.classList.toggle('border-slate-300', !soundEnabled);
+    }
+
+    function toggleModal(show) {
+      document.getElementById('tutorial-modal').classList.toggle('hidden', !show);
+    }
+
+    // ====== 難度切換 ======
+    function setMode(limit) {
+      maxNumber = limit;
+      const easyBtn = document.getElementById('mode-easy');
+      const hardBtn = document.getElementById('mode-hard');
+      if (limit === 10) {
+        easyBtn.className = 'px-2.5 sm:px-3 py-1 rounded-xl text-sm sm:text-base font-black bg-sky-500 text-white shadow transition';
+        hardBtn.className = 'px-2.5 sm:px-3 py-1 rounded-xl text-sm sm:text-base font-black text-slate-600 hover:bg-white transition';
+      } else {
+        hardBtn.className = 'px-2.5 sm:px-3 py-1 rounded-xl text-sm sm:text-base font-black bg-pink-500 text-white shadow transition';
+        easyBtn.className = 'px-2.5 sm:px-3 py-1 rounded-xl text-sm sm:text-base font-black text-slate-600 hover:bg-white transition';
+      }
+      nextRound();
+    }
+
+    // ====== 初始化新回合 ======
+    function nextRound() {
+      roundSolved = false;
+      // 隨機揀數字 (避免連續重複)
+      let num;
+      do {
+        num = Math.floor(Math.random() * maxNumber) + 1;
+      } while (num === lastNumber && maxNumber > 1);
+      lastNumber = num;
+      currentNumber = num;
+
+      // 隨機揀物品種類
+      currentItem = ITEM_TYPES[Math.floor(Math.random() * ITEM_TYPES.length)];
+
+      // 更新文字與數字
+      document.getElementById('number-badge').textContent = currentNumber;
+      document.getElementById('question-count').textContent = currentNumber;
+      document.getElementById('question-item-name').textContent = currentItem.name;
+
+      // 隱藏回饋與下一題按鈕，顯示作答區
+      document.getElementById('feedback-banner').classList.add('hidden');
+      document.getElementById('next-section').classList.add('hidden');
+      document.getElementById('answer-section').classList.remove('hidden');
+
+      buildBoard();
+    }
+
+    function buildBoard() {
+      const tray = document.getElementById('source-tray');
+      const pairContainer = document.getElementById('pair-container');
+      tray.innerHTML = '';
+      pairContainer.innerHTML = '';
+
+      // 1. 建立可拖曳物品
+      const itemSizeClass = currentNumber > 12 ? 'text-4xl sm:text-5xl w-12 h-12 sm:w-14 sm:h-14' : 'text-5xl sm:text-6xl w-14 h-14 sm:w-16 sm:h-16';
+      for (let i = 0; i < currentNumber; i++) {
+        const el = document.createElement('div');
+        el.className = `draggable-item ${itemSizeClass} rounded-2xl bg-white shadow-md border-2 border-amber-200 animate-pop`;
+        el.textContent = currentItem.emoji;
+        el.dataset.itemId = `item-${i}`;
+        el.style.animationDelay = `${i * 0.03}s`;
+        attachDragEvents(el);
+        tray.appendChild(el);
+      }
+
+      // 2. 建立「好朋友配對區」盒子數量 (ceil(N/2))
+      const boxCount = Math.ceil(currentNumber / 2);
+      const slotSizeClass = currentNumber > 12 ? 'w-12 h-12 sm:w-14 sm:h-14' : 'w-14 h-14 sm:w-16 sm:h-16';
+
+      for (let b = 0; b < boxCount; b++) {
+        const box = document.createElement('div');
+        box.className = 'pair-box relative bg-slate-50 border-4 border-dashed border-slate-300 rounded-3xl p-2 flex flex-col items-center gap-1 transition-all duration-200';
+        box.dataset.boxId = b;
+
+        const slotsRow = document.createElement('div');
+        slotsRow.className = 'flex items-center gap-1.5 sm:gap-2';
+
+        for (let s = 0; s < 2; s++) {
+          const slot = document.createElement('div');
+          slot.className = `pair-slot ${slotSizeClass} rounded-full bg-white border-2 border-dashed border-slate-300 flex items-center justify-center transition-colors`;
+          slotsRow.appendChild(slot);
+        }
+
+        const label = document.createElement('div');
+        label.className = 'pair-label text-xs sm:text-sm font-black text-slate-400 h-5 flex items-center';
+        label.textContent = `第 ${b + 1} 對`;
+
+        box.appendChild(slotsRow);
+        box.appendChild(label);
+        pairContainer.appendChild(box);
+      }
+
+      updatePairStatus();
+    }
+
+    // ====== 拖曳與觸控邏輯 (支援滑鼠 + 平板/手機觸控) ======
+    let activeEl = null;
+    let offsetX = 0;
+    let offsetY = 0;
+    let originParent = null;
+
+    function attachDragEvents(el) {
+      el.addEventListener('pointerdown', onPointerDown);
+    }
+
+    function onPointerDown(e) {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      e.preventDefault();
+      activeEl = e.currentTarget;
+      originParent = activeEl.parentElement;
+
+      const rect = activeEl.getBoundingClientRect();
+      offsetX = e.clientX - rect.left;
+      offsetY = e.clientY - rect.top;
+
+      // 移動到 body 層級方便自由拖曳
+      activeEl.style.width = `${rect.width}px`;
+      activeEl.style.height = `${rect.height}px`;
+      activeEl.style.left = `${rect.left}px`;
+      activeEl.style.top = `${rect.top}px`;
+      activeEl.classList.add('dragging');
+      document.body.appendChild(activeEl);
+
+      sfx.pickup();
+
+      window.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', onPointerUp);
+      window.addEventListener('pointercancel', onPointerUp);
+    }
+
+    function onPointerMove(e) {
+      if (!activeEl) return;
+      e.preventDefault();
+      activeEl.style.left = `${e.clientX - offsetX}px`;
+      activeEl.style.top = `${e.clientY - offsetY}px`;
+
+      // 高亮滑過的配對盒
+      document.querySelectorAll('.pair-box').forEach(b => b.classList.remove('drop-hover'));
+      const targetBox = findClosestPairBox(e.clientX, e.clientY);
+      if (targetBox) {
+        targetBox.classList.add('drop-hover');
+      }
+    }
+
+    function onPointerUp(e) {
+      if (!activeEl) return;
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+
+      document.querySelectorAll('.pair-box').forEach(b => b.classList.remove('drop-hover'));
+
+      const el = activeEl;
+      activeEl = null;
+
+      el.classList.remove('dragging');
+      el.style.left = '';
+      el.style.top = '';
+      el.style.width = '';
+      el.style.height = '';
+
+      // 檢查是否放到某個配對盒附近
+      const targetBox = findClosestPairBox(e.clientX, e.clientY);
+      if (targetBox) {
+        const emptySlot = findEmptySlot(targetBox);
+        if (emptySlot) {
+          placeItemInSlot(el, emptySlot);
+          updatePairStatus();
+          return;
+        }
+      }
+
+      // 檢查是否放回托盤
+      const trayRect = document.getElementById('source-tray').getBoundingClientRect();
+      if (
+        e.clientX >= trayRect.left - 30 &&
+        e.clientX <= trayRect.right + 30 &&
+        e.clientY >= trayRect.top - 30 &&
+        e.clientY <= trayRect.bottom + 30
+      ) {
+        document.getElementById('source-tray').appendChild(el);
+        sfx.drop();
+        updatePairStatus();
+        return;
+      }
+
+      // 否則放回原本位置
+      originParent.appendChild(el);
+      updatePairStatus();
+    }
+
+    function findClosestPairBox(x, y) {
+      const boxes = document.querySelectorAll('.pair-box');
+      let best = null;
+      let minDist = 110; // 吸附距離
+      boxes.forEach(box => {
+        if (!findEmptySlot(box)) return; // 滿了就跳過
+        const rect = box.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const dist = Math.hypot(x - cx, y - cy);
+        if (dist < minDist) {
+          minDist = dist;
+          best = box;
+        }
+      });
+      return best;
+    }
+
+    function findEmptySlot(box) {
+      const slots = box.querySelectorAll('.pair-slot');
+      for (const slot of slots) {
+        if (slot.children.length === 0) return slot;
+      }
+      return null;
+    }
+
+    function placeItemInSlot(el, slot) {
+      slot.appendChild(el);
+      const box = slot.closest('.pair-box');
+      const count = box.querySelectorAll('.draggable-item').length;
+      if (count === 2) {
+        sfx.pair();
+      } else {
+        sfx.drop();
+      }
+    }
+
+    // ====== 更新配對視覺回饋 ======
+    function updatePairStatus() {
+      const boxes = document.querySelectorAll('.pair-box');
+      const trayCount = document.getElementById('source-tray').querySelectorAll('.draggable-item').length;
+      let pairedCount = 0;
+      let singleCount = 0;
+
+      boxes.forEach((box, idx) => {
+        const items = box.querySelectorAll('.draggable-item');
+        const label = box.querySelector('.pair-label');
+
+        box.classList.remove('paired', 'lonely');
+        items.forEach(i => i.classList.remove('animate-lonely'));
+
+        if (items.length === 2) {
+          box.classList.add('paired');
+          label.textContent = '一對！❤️';
+          label.className = 'pair-label text-xs sm:text-sm font-black text-emerald-600 h-5 flex items-center';
+          pairedCount++;
+        } else if (items.length === 1 && trayCount === 0) {
+          // 全部排完但得一個孤單
+          box.classList.add('lonely');
+          items[0].classList.add('animate-lonely');
+          label.textContent = '多咗一個！🥺';
+          label.className = 'pair-label text-xs sm:text-sm font-black text-orange-600 h-5 flex items-center';
+          singleCount++;
+        } else {
+          label.textContent = `第 ${idx + 1} 對`;
+          label.className = 'pair-label text-xs sm:text-sm font-black text-slate-400 h-5 flex items-center';
+        }
+      });
+
+      const statusText = document.getElementById('pair-status-text');
+      if (trayCount > 0) {
+        statusText.textContent = `仲有 ${trayCount} 個未排隊！`;
+        statusText.className = 'text-sm sm:text-base font-black text-sky-600 bg-sky-50 px-3 py-1 rounded-full border border-sky-200';
+      } else if (singleCount > 0) {
+        statusText.textContent = `睇！多咗一個孤單嘅 ${currentItem.name}！`;
+        statusText.className = 'text-sm sm:text-base font-black text-orange-600 bg-orange-50 px-3 py-1 rounded-full border border-orange-300';
+      } else {
+        statusText.textContent = `全部 ${pairedCount} 對都排好啦！好整齊！`;
+        statusText.className = 'text-sm sm:text-base font-black text-emerald-600 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-300';
+      }
+    }
+
+    // ====== 自動幫我排隊 & 重排 ======
+    function autoPair() {
+      const allItems = Array.from(document.querySelectorAll('.draggable-item'));
+      const slots = Array.from(document.querySelectorAll('.pair-slot'));
+      allItems.forEach((item, index) => {
+        if (slots[index]) {
+          slots[index].appendChild(item);
+        }
+      });
+      sfx.pair();
+      updatePairStatus();
+    }
+
+    function resetCurrentItems() {
+      const tray = document.getElementById('source-tray');
+      const allItems = Array.from(document.querySelectorAll('.draggable-item'));
+      allItems.forEach(item => {
+        item.classList.remove('animate-lonely');
+        tray.appendChild(item);
+      });
+      sfx.drop();
+      updatePairStatus();
+    }
+
+    // ====== 檢查答案 ======
+    function checkAnswer(choice) {
+      if (roundSolved) return;
+      const isEven = currentNumber % 2 === 0;
+      const isCorrect = (choice === 'even' && isEven) || (choice === 'odd' && !isEven);
+      const banner = document.getElementById('feedback-banner');
+
+      banner.classList.remove('hidden', 'animate-wrong', 'bg-emerald-100', 'border-emerald-400', 'text-emerald-800', 'bg-rose-100', 'border-rose-400', 'text-rose-800');
+      void banner.offsetWidth; // 重新觸發動畫
+
+      if (isCorrect) {
+        roundSolved = true;
+        score++;
+        document.getElementById('score-display').textContent = score;
+        autoPair(); // 自動排好方便小朋友再睇清楚
+        sfx.correct();
+        launchConfetti();
+
+        const typeText = isEven ? '雙數' : '單數';
+        const reasonText = isEven ? '全部都有好朋友！' : `多咗一個孤單嘅 ${currentItem.name}！`;
+        banner.textContent = `🎉 答啱啦！你好叻呀！${currentNumber} 係${typeText}，${reasonText}`;
+        banner.classList.add('bg-emerald-100', 'border-emerald-400', 'text-emerald-800');
+
+        document.getElementById('answer-section').classList.add('hidden');
+        document.getElementById('next-section').classList.remove('hidden');
+      } else {
+        sfx.wrong();
+        const hintBtn = choice === 'even' ? document.getElementById('btn-even') : document.getElementById('btn-odd');
+        hintBtn.classList.remove('animate-wrong');
+        void hintBtn.offsetWidth;
+        hintBtn.classList.add('animate-wrong');
+
+        banner.textContent = `💪 再試一次呀！數下係咪全部都有好朋友，定係多咗一個孤單嘅 ${currentItem.name}？`;
+        banner.classList.add('bg-rose-100', 'border-rose-400', 'text-rose-800', 'animate-wrong');
+      }
+    }
+
+    // ====== 慶祝紙碎動畫 (Canvas) ======
+    const canvas = document.getElementById('confetti-canvas');
+    const ctx = canvas.getContext('2d');
+    let confettiParticles = [];
+    let animId = null;
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    function launchConfetti() {
+      const colors = ['#f43f5e', '#fbbf24', '#34d399', '#38bdf8', '#a78bfa', '#fb923c'];
+      for (let i = 0; i < 85; i++) {
+        confettiParticles.push({
+          x: window.innerWidth / 2 + (Math.random() - 0.5) * 180,
+          y: window.innerHeight / 2,
+          vx: (Math.random() - 0.5) * 14,
+          vy: -Math.random() * 14 - 4,
+          size: Math.random() * 10 + 6,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          rotation: Math.random() * 360,
+          vRot: (Math.random() - 0.5) * 12,
+          life: 1
+        });
+      }
+      if (!animId) animateConfetti();
+    }
+
+    function animateConfetti() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      confettiParticles.forEach(p => {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.35; // 重力
+        p.rotation += p.vRot;
+        p.life -= 0.012;
+
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate((p.rotation * Math.PI) / 180);
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+        ctx.restore();
+      });
+
+      confettiParticles = confettiParticles.filter(p => p.life > 0 && p.y < canvas.height + 50);
+      if (confettiParticles.length > 0) {
+        animId = requestAnimationFrame(animateConfetti);
+      } else {
+        animId = null;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+    }
+
+    // 啟動遊戲
+    window.addEventListener('load', () => {
+      nextRound();
+    });
+  </script>
+</body>
+</html>
